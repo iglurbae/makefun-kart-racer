@@ -156,6 +156,30 @@ test('off-road caps speed; item draw favours trailers', () => {
   assert.ok((draws.trailer.rocket ?? 0) > 250, 'trailer draws rockets often');
 });
 
+test('standings stay a clean 1-8 permutation and progress never goes backwards', () => {
+  // Regression guard added 23 Dec: a duplicated place or a kart losing
+  // total progress mid-race would corrupt the HUD standings and podium.
+  for (let trackIdx = 0; trackIdx < TRACKS.length; trackIdx++) {
+    const race = freshRace(trackIdx, 11 + trackIdx);
+    let prevTotals = race.karts.map((k) => k.total);
+    for (let t = 0; t < 50; t += STEP) {
+      race.step(STEP, autopilot(race));
+      if (Math.round(t / STEP) % 60 === 0) {
+        assert.deepEqual(
+          [...race.standings.map((k) => k.place)].sort((x, y) => x - y),
+          [1, 2, 3, 4, 5, 6, 7, 8],
+          `${TRACKS[trackIdx].id} places are a permutation at t=${t.toFixed(1)}`,
+        );
+        race.karts.forEach((k, i) => {
+          assert.ok(k.total >= prevTotals[i] - 1e-9, `${k.name} progress monotonic`);
+        });
+        prevTotals = race.karts.map((k) => k.total);
+      }
+    }
+    assert.ok(race.player.lap >= 2, `${TRACKS[trackIdx].id} player reached lap 2+ in 50s`);
+  }
+});
+
 test('deterministic: same seed, same race', () => {
   const a = freshRace(2, 9);
   const b = freshRace(2, 9);
